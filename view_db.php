@@ -25,7 +25,7 @@ try {
     
     echo "<div class='mb-6'>
             <h2 class='text-xl font-semibold text-gray-800 mb-2'>Database Connection</h2>
-            <p class='text-green-600'>✅ Connected to database: " . DB_NAME . " on " . DB_HOST . ":" . DB_PORT . "</p>
+            <p class='text-green-600'>✅ Connected to database: " . DB_NAME . " on " . DB_HOST . "</p>
           </div>";
     
     // Get all tables

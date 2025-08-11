@@ -25,7 +25,7 @@ try {
             <h2 class='text-xl font-semibold text-gray-800 mb-2'>Database Connection Test</h2>";
     
     $pdo = new PDO(
-        "mysql:host=" . DB_HOST . ";port=" . DB_PORT . ";charset=utf8mb4",
+        "mysql:host=" . DB_HOST . ";charset=utf8mb4",
         DB_USER,
         DB_PASS,
         [

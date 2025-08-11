@@ -9,16 +9,21 @@ document.addEventListener("DOMContentLoaded", function () {
 
 // Initialize the application
 function initializeApp() {
-  // Check if user is logged in from localStorage
-  const userJSON = localStorage.getItem("currentUser");
+  // Check if user is logged in from localStorage or sessionStorage
+  let userJSON = localStorage.getItem("currentUser");
+  if (!userJSON) {
+    userJSON = sessionStorage.getItem("currentUser");
+  }
+  
   if (userJSON) {
     try {
       currentUser = JSON.parse(userJSON);
       // Initialize window.recentSearches
       window.recentSearches = [];
     } catch (error) {
-      // If there's an error parsing the JSON, clear localStorage
+      // If there's an error parsing the JSON, clear storage
       localStorage.removeItem("currentUser");
+      sessionStorage.removeItem("currentUser");
       currentUser = null;
     }
   } else {
@@ -27,9 +32,11 @@ function initializeApp() {
   }
 
   // Event listeners for modals
+  // Store the login modal handler function so we can remove it later
+  window.loginModalHandler = () => showModal("loginModal");
   document
     .getElementById("loginBtn")
-    .addEventListener("click", () => showModal("loginModal"));
+    .addEventListener("click", window.loginModalHandler);
   document
     .getElementById("signupBtn")
     .addEventListener("click", () => showModal("signupModal"));
@@ -39,6 +46,12 @@ function initializeApp() {
   document
     .getElementById("signupForm")
     .addEventListener("submit", handleSignup);
+  document
+    .getElementById("resetPasswordForm")
+    .addEventListener("submit", handleResetPassword);
+    
+  // Check for password reset token in URL
+  checkForResetToken();
 
   // Search functionality
   document
@@ -97,11 +110,35 @@ function updateSearchVisibility() {
 
 // Modal functions
 function showModal(modalId) {
-  document.getElementById(modalId).classList.remove("hidden");
+  const modal = document.getElementById(modalId);
+  // First add the modal-backdrop class for blur effect
+  modal.classList.add("modal-backdrop");
+  // Remove hidden class to show the modal with animation
+  modal.classList.remove("hidden");
+  // Prevent body scrolling when modal is open
+  document.body.style.overflow = "hidden";
+  
+  // Focus the first input field in the modal
+  setTimeout(() => {
+    const firstInput = modal.querySelector('input');
+    if (firstInput) firstInput.focus();
+  }, 100);
 }
 
 function closeModal(modalId) {
-  document.getElementById(modalId).classList.add("hidden");
+  const modal = document.getElementById(modalId);
+  modal.classList.add("hidden");
+  modal.classList.remove("modal-backdrop");
+  // Restore body scrolling
+  document.body.style.overflow = "";
+}
+
+// Function to switch between modals
+function openModal(modalId) {
+  // Add a small delay to make the transition smoother
+  setTimeout(() => {
+    showModal(modalId);
+  }, 50);
 }
 
 // Authentication functions
@@ -114,6 +151,7 @@ async function handleLogin(e) {
   const password =
     formData.get("password") ||
     e.target.querySelector('input[type="password"]').value;
+  const rememberMe = e.target.querySelector('#remember-me').checked;
 
   try {
     const response = await fetch("api/auth.php", {
@@ -132,8 +170,16 @@ async function handleLogin(e) {
 
     if (data.success) {
       currentUser = data.user;
-      // Save user data to localStorage
-      localStorage.setItem("currentUser", JSON.stringify(data.user));
+      // Save user data to localStorage if remember me is checked
+      if (rememberMe) {
+        localStorage.setItem("currentUser", JSON.stringify(data.user));
+      } else {
+        // If remember me is not checked, use sessionStorage instead
+        // This will be cleared when the browser is closed
+        sessionStorage.setItem("currentUser", JSON.stringify(data.user));
+        // Make sure to clear localStorage to avoid conflicts
+        localStorage.removeItem("currentUser");
+      }
       closeModal("loginModal");
       updateAuthUI();
       updateSearchVisibility();
@@ -144,6 +190,77 @@ async function handleLogin(e) {
     }
   } catch (error) {
     showNotification("An error occurred during login", "error");
+  }
+}
+
+// Password reset functions
+// Function removed as we're using direct password reset without the forgot password flow
+
+async function handleResetPassword(e) {
+  e.preventDefault();
+  const formData = new FormData(e.target);
+  const email = formData.get("email") || e.target.querySelector('#resetEmail').value;
+  const password = formData.get("password") || e.target.querySelector('#newPassword').value;
+  const confirmPassword = formData.get("confirmPassword") || e.target.querySelector('#confirmPassword').value;
+
+  if (!email) {
+    showNotification("Please enter your email address", "error");
+    return;
+  }
+
+  if (password !== confirmPassword) {
+    showNotification("Passwords do not match", "error");
+    return;
+  }
+
+  if (password.length < 6) {
+    showNotification("Password must be at least 6 characters", "error");
+    return;
+  }
+
+  try {
+    const response = await fetch("api/auth.php", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        action: "reset_password",
+        email: email,
+        password: password
+      }),
+    });
+
+    const data = await response.json();
+
+    if (data.success) {
+      showNotification("Password reset successful! You can now log in with your new password.", "success");
+      closeModal("resetPasswordModal");
+      showModal("loginModal");
+    } else {
+      showNotification(data.message || "Failed to reset password", "error");
+    }
+  } catch (error) {
+    showNotification("An error occurred while resetting your password", "error");
+  }
+}
+
+function checkForResetToken() {
+  // This function is kept for compatibility but functionality is changed
+  // since we're now using direct password reset without tokens
+  const urlParams = new URLSearchParams(window.location.search);
+  const email = urlParams.get('reset_email');
+  
+  if (email) {
+    // Set the email in the reset password form
+    const emailInput = document.querySelector('#resetEmail');
+    if (emailInput) {
+      emailInput.value = email;
+      // Show the reset password modal
+      showModal("resetPasswordModal");
+      // Clean the URL to remove the email parameter
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
   }
 }
 
@@ -174,7 +291,6 @@ async function handleSignup(e) {
     });
 
     const data = await response.json();
-
     if (data.success) {
       currentUser = data.user;
       // Save user data to localStorage
@@ -195,22 +311,109 @@ async function handleSignup(e) {
 function updateAuthUI() {
   const loginBtn = document.getElementById("loginBtn");
   const signupBtn = document.getElementById("signupBtn");
+  const profileBtn = document.getElementById("profileBtn");
 
   if (currentUser) {
+    // Make welcome message completely non-clickable
     loginBtn.textContent = `Welcome, ${currentUser.name}`;
+    // Remove all click functionality
+    loginBtn.onclick = null;
+    // Remove the event listener using the stored handler function
+    if (window.loginModalHandler) {
+      loginBtn.removeEventListener("click", window.loginModalHandler);
+    }
+    loginBtn.style.pointerEvents = "none";
+    loginBtn.style.cursor = "default";
+    loginBtn.removeAttribute("href");
+    loginBtn.classList.remove("hover:text-gray-900");
+    
+    // Show profile button
+    profileBtn.classList.remove("hidden");
+    profileBtn.onclick = function(e) {
+      e.preventDefault();
+      showUserProfile();
+      return false;
+    };
+    
     signupBtn.textContent = "Logout";
     signupBtn.onclick = logout;
   } else {
     loginBtn.textContent = "Login";
+    loginBtn.href = "#";
+    loginBtn.style.cursor = "pointer";
+    loginBtn.style.pointerEvents = "auto";
+    // Remove any existing click handlers first
+    if (window.loginModalHandler) {
+      loginBtn.removeEventListener("click", window.loginModalHandler);
+    }
+    // Add the event listener back
+    loginBtn.addEventListener("click", window.loginModalHandler);
+    loginBtn.classList.add("hover:text-gray-900");
+    
+    // Hide profile button when logged out
+    profileBtn.classList.add("hidden");
+    
     signupBtn.textContent = "Sign Up";
-    loginBtn.onclick = function (e) {
-      e.preventDefault();
-      showModal("loginModal");
-    };
     signupBtn.onclick = function (e) {
       e.preventDefault();
       showModal("signupModal");
     };
+  }
+}
+
+// User Profile Functions
+function showUserProfile() {
+  if (!currentUser) {
+    showNotification("Please log in to view your profile", "error");
+    return;
+  }
+  
+  // Populate user profile information
+  document.getElementById("profileName").textContent = currentUser.name;
+  document.getElementById("profileEmail").textContent = currentUser.email;
+  
+  // Show the profile modal
+  showModal("userProfileModal");
+  
+  // Set up delete account button
+  document.getElementById("deleteAccountBtn").onclick = function() {
+    closeModal("userProfileModal");
+    showModal("deleteAccountConfirmModal");
+  };
+  
+  // Set up confirm delete button
+  document.getElementById("confirmDeleteAccountBtn").onclick = deleteAccount;
+}
+
+async function deleteAccount() {
+  if (!currentUser) {
+    showNotification("You must be logged in to delete your account", "error");
+    return;
+  }
+  
+  try {
+    const response = await fetch("api/delete_account.php", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        user_id: currentUser.id
+      }),
+    });
+
+    const data = await response.json();
+    
+    if (data.success) {
+      showNotification("Your account has been deleted successfully", "success");
+      closeModal("deleteAccountConfirmModal");
+      logout();
+    } else {
+      showNotification(data.message || "Failed to delete account", "error");
+    }
+  } catch (error) {
+    console.error("Error deleting account:", error);
+    showNotification("An error occurred while deleting your account", "error");
   }
 }
 
@@ -222,21 +425,35 @@ function logout() {
   // Clear user data
   currentUser = null;
   localStorage.removeItem("currentUser");
+  
+  // Clear all search-related data
+  window.recentSearches = [];
+  localStorage.removeItem("recentSearches");
+  
+  // Clear the search input
+  const searchInput = document.getElementById("username");
+  if (searchInput) searchInput.value = "";
+  
+  // Clear any displayed profile data
+  const profileContainer = document.getElementById("profile");
+  if (profileContainer) profileContainer.innerHTML = "";
+  
+  // Hide the profile section
+  const profileSection = document.getElementById("profileSection");
+  if (profileSection) profileSection.classList.add("hidden");
 
   // Update UI
   updateAuthUI();
   updateSearchVisibility();
-
-  // Clear recent searches when logging out
-  window.recentSearches = [];
   displayRecentSearches();
 
   // Reset both login and signup forms
   document.getElementById("loginForm").reset();
   document.getElementById("signupForm").reset();
-
-  // Just show notification without opening any modal
-  showNotification("Logged out successfully", "success");
+  
+  // Close user profile modal if open
+  closeModal("userProfileModal");
+  closeModal("deleteAccountConfirmModal");
 }
 
 // GitHub Profile Search
@@ -245,6 +462,13 @@ async function searchProfile() {
 
   if (!username) {
     showNotification("Please enter a GitHub username", "error");
+    return;
+  }
+  
+  // Check if user is logged in
+  if (!currentUser) {
+    showNotification("Please log in to search GitHub profiles", "info");
+    showModal("loginModal");
     return;
   }
 
@@ -337,6 +561,12 @@ async function searchProfile() {
 function displayProfile(profile, repos, followers) {
   const profileSection = document.getElementById("profileSection");
   const profileContent = document.getElementById("profileContent");
+
+  // Only display profile if user is logged in
+  if (!currentUser) {
+    showNotification("Please log in to view full profile details", "info");
+    return;
+  }
 
   const profileHTML = `
         <div class="flex flex-col lg:flex-row gap-6">
@@ -570,6 +800,20 @@ function displayRecentSearches() {
       '<p class="text-gray-500 col-span-full text-center">No recent searches</p>';
     return;
   }
+  
+  // Ensure uniqueness of search cards by username
+  const uniqueSearches = [];
+  const usernameSet = new Set();
+  
+  window.recentSearches.forEach(search => {
+    if (!usernameSet.has(search.username)) {
+      usernameSet.add(search.username);
+      uniqueSearches.push(search);
+    }
+  });
+  
+  // Update the recentSearches array with unique searches
+  window.recentSearches = uniqueSearches;
 
   // Determine which searches to display based on showAllSearches flag
   const searchesToDisplay = showAllSearches
@@ -579,9 +823,8 @@ function displayRecentSearches() {
   const searchesHTML = searchesToDisplay
     .map(
       (search) => `
-        <div class="bg-white rounded-lg shadow-sm p-4 hover:shadow-md transition-shadow cursor-pointer"
-             onclick="searchRecentUser('${search.username}')">
-            <div class="flex items-center space-x-3">
+        <div class="bg-white rounded-lg shadow-sm p-4 hover:shadow-md transition-shadow relative">
+            <div class="flex items-center space-x-3" onclick="searchRecentUser('${search.username}')" style="cursor: pointer;">
                 <img src="${search.avatar}" alt="${
         search.name
       }" class="w-12 h-12 rounded-full">
@@ -593,6 +836,11 @@ function displayRecentSearches() {
                     )}</p>
                 </div>
             </div>
+            <button 
+                class="absolute top-2 right-2 text-gray-400 hover:text-red-500 transition-colors" 
+                onclick="event.stopPropagation(); deleteSearchHistory('${search.username}')">
+                <i class="fas fa-times"></i>
+            </button>
         </div>
     `
     )
@@ -623,6 +871,13 @@ function displayRecentSearches() {
 }
 
 function searchRecentUser(username) {
+  // Check if user is logged in
+  if (!currentUser) {
+    showNotification("Please log in to search GitHub profiles", "info");
+    showModal("loginModal");
+    return;
+  }
+  
   document.getElementById("username").value = username;
   searchProfile();
 }
@@ -682,6 +937,20 @@ async function loadUserSearchHistory() {
         name: search.name || search.github_username,
         timestamp: search.searched_at,
       }));
+      
+      // Ensure uniqueness by username (this is also handled in displayRecentSearches,
+      // but we do it here as well to keep the data consistent)
+      const uniqueSearches = [];
+      const usernameSet = new Set();
+      
+      window.recentSearches.forEach(search => {
+        if (!usernameSet.has(search.username)) {
+          usernameSet.add(search.username);
+          uniqueSearches.push(search);
+        }
+      });
+      
+      window.recentSearches = uniqueSearches;
     } else {
       // If no searches found, initialize with empty array
       window.recentSearches = [];
@@ -715,6 +984,45 @@ function showNotification(message, type = "info") {
   setTimeout(() => {
     notification.remove();
   }, 3000);
+}
+
+// Function to delete a search history item
+async function deleteSearchHistory(username) {
+  if (!currentUser) {
+    showNotification('You must be logged in to delete search history', 'error');
+    return;
+  }
+  
+  try {
+    // Remove from local array
+    window.recentSearches = window.recentSearches.filter(search => search.username !== username);
+    
+    // Update UI immediately
+    displayRecentSearches();
+    
+    // Delete from database
+    const response = await fetch('api/delete_search.php', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        user_id: currentUser.id,
+        github_username: username
+      })
+    });
+    
+    const data = await response.json();
+    
+    if (data.success) {
+      showNotification('Search history deleted successfully', 'success');
+    } else {
+      showNotification('Error deleting search history: ' + data.message, 'error');
+    }
+  } catch (error) {
+    console.error('Error deleting search history:', error);
+    showNotification('Error deleting search history', 'error');
+  }
 }
 
 function formatDate(dateString) {

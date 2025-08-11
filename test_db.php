@@ -7,7 +7,7 @@ echo "<h1>MySQL Connection Test</h1>";
 try {
     echo "<h2>Test 1: Default XAMPP configuration</h2>";
     $pdo1 = new PDO(
-        "mysql:host=127.0.0.1;port=3307;charset=utf8mb4",
+        "mysql:host=127.0.0.1;charset=utf8mb4",
         "root",
         "",
         [
@@ -32,7 +32,7 @@ try {
 try {
     echo "<h2>Test 2: Using IP instead of localhost</h2>";
     $pdo2 = new PDO(
-        "mysql:host=127.0.0.1;port=3307;charset=utf8mb4",
+        "mysql:host=127.0.0.1;charset=utf8mb4",
         "root",
         "",
         [
@@ -50,7 +50,7 @@ try {
 try {
     echo "<h2>Test 3: Using root password</h2>";
     $pdo3 = new PDO(
-        "mysql:host=127.0.0.1;port=3307;charset=utf8mb4",
+        "mysql:host=127.0.0.1;charset=utf8mb4",
         "root",
         "",
         [
@@ -68,7 +68,7 @@ try {
 try {
     echo "<h2>Test 4: Using IP and root password</h2>";
     $pdo4 = new PDO(
-        "mysql:host=127.0.0.1;port=3307;charset=utf8mb4",
+        "mysql:host=127.0.0.1;charset=utf8mb4",
         "root",
         "",
         [
@@ -86,7 +86,7 @@ try {
 try {
     echo "<h2>Test 5: Using port 3306 explicitly</h2>";
     $pdo5 = new PDO(
-        "mysql:host=127.0.0.1;port=3307;charset=utf8mb4",
+        "mysql:host=127.0.0.1;charset=utf8mb4",
         "root",
         "",
         [
@@ -104,7 +104,7 @@ try {
 try {
     echo "<h2>Test 6: Using port 3307 (alternate MySQL port)</h2>";
     $pdo6 = new PDO(
-        "mysql:host=127.0.0.1;port=3307;charset=utf8mb4",
+        "mysql:host=127.0.0.1;charset=utf8mb4",
         "root",
         "",
         [

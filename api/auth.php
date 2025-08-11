@@ -37,6 +37,9 @@ switch ($action) {
     case 'status':
         checkLoginStatus();
         break;
+    case 'reset_password':
+        handleResetPassword($input);
+        break;
     default:
         sendJSONResponse(['success' => false, 'message' => 'Invalid action'], 400);
 }
@@ -136,6 +139,46 @@ function checkLoginStatus() {
         sendJSONResponse(['loggedIn' => true, 'user' => $_SESSION['user']]);
     } else {
         sendJSONResponse(['loggedIn' => false]);
+    }
+}
+
+// Function removed as we're not using the forgot password flow anymore
+
+function handleResetPassword($input) {
+    $email = $input['email'] ?? '';
+    $password = $input['password'] ?? '';
+    
+    if (empty($email) || empty($password)) {
+        sendJSONResponse(['success' => false, 'message' => 'Email and password are required'], 400);
+    }
+    
+    if (strlen($password) < 6) {
+        sendJSONResponse(['success' => false, 'message' => 'Password must be at least 6 characters'], 400);
+    }
+    
+    try {
+        $pdo = getDBConnection();
+        
+        // Check if the email exists in the users table
+        $stmt = $pdo->prepare("SELECT id FROM users WHERE email = ?");
+        $stmt->execute([$email]);
+        $user = $stmt->fetch();
+        
+        if (!$user) {
+            sendJSONResponse(['success' => false, 'message' => 'No account found with this email address'], 400);
+            return;
+        }
+        
+        $hashedPassword = hashPassword($password);
+        
+        // Update the user's password
+        $stmt = $pdo->prepare("UPDATE users SET password = ? WHERE email = ?");
+        $stmt->execute([$hashedPassword, $email]);
+        
+        sendJSONResponse(['success' => true, 'message' => 'Password has been reset successfully']);
+        
+    } catch (PDOException $e) {
+        sendJSONResponse(['success' => false, 'message' => 'Database error: ' . $e->getMessage()], 500);
     }
 }
 ?>
